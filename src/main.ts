@@ -1,9 +1,8 @@
-import { config } from './config';
 import { createMessage, formatTime, seedMessages } from './comicEngine';
-import { connectDiscord } from './discord';
-import { loadAuthor, loadMessages, saveAuthor, saveMessages } from './storage';
 import type { Character, ComicMessage, Mood } from './types';
 import './styles.css';
+
+const clientId = import.meta.env.VITE_DISCORD_CLIENT_ID as string | undefined;
 
 const characters: Character[] = [
   { name: 'Pixel', palette: '#ffd166', accent: '#ef476f' },
@@ -12,10 +11,9 @@ const characters: Character[] = [
   { name: 'RetroBot', palette: '#e0aaff', accent: '#7b2cbf' }
 ];
 
-const persistedMessages = loadMessages();
 const state = {
-  author: loadAuthor(characters[0].name),
-  messages: persistedMessages.length ? persistedMessages : seedMessages()
+  author: localStorage.getItem('comicdisc.author') || characters[0].name,
+  messages: seedMessages()
 };
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -31,7 +29,7 @@ app.innerHTML = `
         <h1 id="title">ComicDisc</h1>
         <p class="lede">Transforme les messages de ton salon vocal en strips rétro, bulles expressives et commandes IRC.</p>
       </div>
-      <div class="status status-local" id="discord-status" role="status">Initialisation…</div>
+      <div class="status" id="discord-status">Mode local — ajoute <code>VITE_DISCORD_CLIENT_ID</code> pour Discord.</div>
     </section>
 
     <section class="stage" aria-live="polite">
@@ -40,10 +38,7 @@ app.innerHTML = `
           Personnage
           <select id="character-select"></select>
         </label>
-        <div class="actions">
-          <button id="demo-button" type="button">Scène démo</button>
-          <button id="clear-button" type="button">Effacer</button>
-        </div>
+        <button id="demo-button" type="button">Scène démo</button>
       </div>
       <div class="comic-grid" id="comic-grid"></div>
     </section>
@@ -60,10 +55,9 @@ const select = document.querySelector<HTMLSelectElement>('#character-select');
 const form = document.querySelector<HTMLFormElement>('#composer');
 const input = document.querySelector<HTMLInputElement>('#message-input');
 const demoButton = document.querySelector<HTMLButtonElement>('#demo-button');
-const clearButton = document.querySelector<HTMLButtonElement>('#clear-button');
 const status = document.querySelector<HTMLDivElement>('#discord-status');
 
-if (!grid || !select || !form || !input || !demoButton || !clearButton || !status) {
+if (!grid || !select || !form || !input || !demoButton || !status) {
   throw new Error('ComicDisc UI failed to initialize');
 }
 
@@ -72,14 +66,13 @@ const characterSelect = select;
 const composerForm = form;
 const messageInput = input;
 const demoSceneButton = demoButton;
-const clearSceneButton = clearButton;
 const discordStatus = status;
 
 characterSelect.innerHTML = characters.map((character) => `<option value="${character.name}">${character.name}</option>`).join('');
 characterSelect.value = state.author;
 characterSelect.addEventListener('change', () => {
   state.author = characterSelect.value;
-  saveAuthor(state.author);
+  localStorage.setItem('comicdisc.author', state.author);
 });
 
 composerForm.addEventListener('submit', (event) => {
@@ -87,25 +80,15 @@ composerForm.addEventListener('submit', (event) => {
   if (!messageInput.value.trim()) return;
   pushMessage(createMessage(state.author, messageInput.value));
   messageInput.value = '';
-  messageInput.focus();
 });
 
 demoSceneButton.addEventListener('click', () => {
   const prompts = ['On dirait un salon IRC de 1996 !', '/me ajuste ses lunettes', 'Qui veut lancer une partie ?', 'SUPER idée !!'];
-  const character = characters[Math.floor(Math.random() * characters.length)];
-  const prompt = prompts[Math.floor(Math.random() * prompts.length)];
-  pushMessage(createMessage(character.name, prompt));
-});
-
-clearSceneButton.addEventListener('click', () => {
-  state.messages = seedMessages();
-  saveMessages(state.messages);
-  render();
+  pushMessage(createMessage(characters[Math.floor(Math.random() * characters.length)].name, prompts[Math.floor(Math.random() * prompts.length)]));
 });
 
 function pushMessage(message: ComicMessage): void {
-  state.messages = [...state.messages, message].slice(-config.maxMessages);
-  saveMessages(state.messages);
+  state.messages = [...state.messages, message].slice(-12);
   render();
 }
 
@@ -122,7 +105,7 @@ function renderPanel(message: ComicMessage): string {
       <div class="burst">${moodIcon(message.mood)}</div>
       <div class="avatar" aria-hidden="true"><span>${character.name.slice(0, 1)}</span></div>
       <div class="bubble">
-        <header><strong>${escapeHtml(message.author)}</strong><time datetime="${message.createdAt.toISOString()}">${formatTime(message.createdAt)}</time></header>
+        <header><strong>${escapeHtml(message.author)}</strong><time>${formatTime(message.createdAt)}</time></header>
         <p>${escapeHtml(action)}</p>
       </div>
     </article>
@@ -138,12 +121,17 @@ function escapeHtml(value: string): string {
 }
 
 async function bootDiscord(): Promise<void> {
-  discordStatus.textContent = 'Connexion Discord…';
-  discordStatus.className = 'status status-connecting';
-  const connection = await connectDiscord(config.discordClientId, config.sdkTimeoutMs);
-  discordStatus.textContent = connection.details;
-  discordStatus.className = `status status-${connection.state}`;
+  if (!clientId) return;
+  type DiscordSdkModule = { DiscordSDK: new (clientId: string) => { ready: () => Promise<void> } };
+  const loadSdk = new Function('return import("https://esm.sh/@discord/embedded-app-sdk@2.5.0")') as () => Promise<DiscordSdkModule>;
+  const { DiscordSDK } = await loadSdk();
+  const sdk = new DiscordSDK(clientId);
+  await sdk.ready();
+  discordStatus.textContent = 'Connecté comme Discord Activity — prêt à partager le strip.';
 }
 
 render();
-bootDiscord();
+bootDiscord().catch((error: unknown) => {
+  console.error(error);
+  discordStatus.textContent = 'Discord SDK indisponible, l’activité continue en mode local.';
+});

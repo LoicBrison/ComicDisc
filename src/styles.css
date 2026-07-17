@@ -35,14 +35,10 @@ button, input, select { font: inherit; }
 .eyebrow { margin: 0 0 8px; text-transform: uppercase; font-weight: 900; letter-spacing: .08em; }
 h1 { margin: 0; font-size: clamp(2.8rem, 8vw, 6rem); line-height: .85; text-shadow: 4px 4px 0 #ef476f; }
 .lede { max-width: 640px; font-size: 1.15rem; }
-.status { align-self: start; max-width: 320px; padding: 12px; border: 3px dashed #1f1f1f; background: #fff; }
-.status-connected { background: #caffbf; }
-.status-connecting { background: #caf0f8; }
-.status-unavailable { background: #ffd6a5; }
+.status { align-self: start; max-width: 300px; padding: 12px; border: 3px dashed #1f1f1f; background: #fff; }
 
 .stage { min-height: 0; padding: 16px; display: grid; grid-template-rows: auto 1fr; gap: 14px; }
 .toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: end; flex-wrap: wrap; }
-.actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .toolbar label { display: grid; gap: 4px; font-weight: 900; }
 select, input { border: 3px solid #1f1f1f; background: #fff; padding: 10px 12px; }
 button { border: 3px solid #1f1f1f; background: #06d6a0; padding: 10px 16px; font-weight: 900; cursor: pointer; box-shadow: 4px 4px 0 #1f1f1f; }
